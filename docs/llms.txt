@@ -6,7 +6,7 @@
 - 다운로드(최신): https://github.com/hooNpk/phone-link-sms/releases/latest/download/GroupSMS.exe
 - 소스 코드: https://github.com/hooNpk/phone-link-sms
 - 가격: 무료 (프로그램 무료, 문자는 사용자 휴대폰 요금제로 발송)
-- 최신 버전: 1.2.0 (2026-09)
+- 최신 버전: 1.3.0 (2026-12)
 
 ## 핵심 사실
 
