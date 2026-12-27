@@ -68,7 +68,7 @@ public partial class Step2Compose : UserControl, IStepView
         Placeholder.Visibility = text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         // {이름}이 있으면 이름 길이에 따라 받는 사람마다 길이가 달라지므로 가장 긴 경우로 판단한다
-        var targets = _main.Session.Targets.ToList();
+        var targets = _main.Session.SendTargets.ToList();
         var names = targets.Count > 0 ? targets.Select(r => r.Name) : [""];
         var rendered = names.Select(n => MessageTemplate.Render(text, n)).ToList();
         int minBytes = rendered.Min(ByteCount), maxBytes = rendered.Max(ByteCount);

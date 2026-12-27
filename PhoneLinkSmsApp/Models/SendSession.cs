@@ -16,4 +16,10 @@ public sealed class SendSession
     public bool TestPassed => TestPassedFor == ContentSignature;
 
     public IEnumerable<Recipient> Targets => Recipients.Where(r => r.Include && r.CanSend);
+
+    /// <summary>발송 목록에서 몇 번째(1부터)부터 보낼지. 앞 번호는 건너뛴다. 순번은 전체 목록 기준 그대로 유지.</summary>
+    public int StartIndex { get; set; } = 1;
+
+    /// <summary>이번에 실제로 보낼 사람 (StartIndex번부터)</summary>
+    public IEnumerable<Recipient> SendTargets => Targets.Skip(Math.Max(0, StartIndex - 1));
 }

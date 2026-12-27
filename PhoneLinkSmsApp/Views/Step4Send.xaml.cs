@@ -44,13 +44,15 @@ public partial class Step4Send : UserControl, IStepView
         var session = _main.Session;
         if (mode == SendMode.All)
         {
-            _all = session.Targets.ToList();
-            for (int i = 0; i < _all.Count; i++)
+            var all = session.Targets.ToList();
+            for (int i = 0; i < all.Count; i++)
             {
-                _all[i].SendIndex = i + 1;
-                _all[i].Status = SendStatus.Pending;
-                _all[i].StatusMessage = "";
+                all[i].SendIndex = i + 1;
+                all[i].Status = SendStatus.Pending;
+                all[i].StatusMessage = "";
             }
+            // 시작 순번 앞사람은 이번 발송 목록에서 뺀다 (순번은 전체 기준 그대로)
+            _all = all.Skip(Math.Max(0, session.StartIndex - 1)).ToList();
             _logger = new SendLogger();
             _logger.SaveMessage(session.Message, session.ImagePath);
             ResultGrid.ItemsSource = _all;
@@ -75,6 +77,7 @@ public partial class Step4Send : UserControl, IStepView
         UpdateProgress(targets.Count);
         AppendLog(mode switch
         {
+            SendMode.All when targets[0].SendIndex > 1 => $"{targets[0].SendIndex}번부터 발송 시작: {targets.Count}명",
             SendMode.All => $"발송 시작: {targets.Count}명",
             SendMode.ResumePending => $"{targets[0].SendIndex}번부터 재개: {targets.Count}명",
             _ => $"실패한 {targets.Count}명 다시 보내기",
@@ -190,10 +193,22 @@ public partial class Step4Send : UserControl, IStepView
         if (pending.Count > 0) ResumeButton.Content = $"{pending[0].SendIndex}번부터 재개";
         RetryButton.Visibility = failed > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+        RememberLastSent();
         AppendLog($"{title} — {DescText.Text}");
         if (result.AbortReason != null) AppendLog("원인: " + result.AbortReason);
         UpdateProgress(0);
         _main.Activate();
+    }
+
+    /// <summary>이 엑셀 파일에서 어디까지 보냈는지 저장해 다음에 "지난번 이어서"로 쓴다.</summary>
+    void RememberLastSent()
+    {
+        var file = _main.Session.SourceFile;
+        var last = _all.Where(r => r.Status == SendStatus.Sent).Select(r => r.SendIndex).DefaultIfEmpty(0).Max();
+        if (file == null || last == 0) return;
+        if (_main.Settings.GetLastSent(file) is int prev && prev >= last) return;
+        _main.Settings.LastSentIndex[file] = last;
+        _main.Settings.Save();
     }
 
     void SetRunning(bool running)

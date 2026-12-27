@@ -16,6 +16,12 @@ public sealed class AppSettings
     public int IntervalSeconds { get; set; }
     public string TestPhone { get; set; } = "";
 
+    /// <summary>엑셀 파일 경로별로 마지막으로 보낸 순번 (다음 발송 때 "지난번 이어서"에 쓴다)</summary>
+    public Dictionary<string, int> LastSentIndex { get; set; } = [];
+
+    public int? GetLastSent(string? file) =>
+        file != null && LastSentIndex.TryGetValue(file, out var n) ? n : null;
+
     public static AppSettings Load()
     {
         try

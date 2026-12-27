@@ -124,6 +124,7 @@ public partial class Step1Upload : UserControl, IStepView
 
         _sheets = sheets;
         _main.Session.SourceFile = path;
+        _main.Session.StartIndex = 1;
         FileNameText.Text = Path.GetFileName(path);
         FilePathText.Text = Path.GetDirectoryName(path);
         _main.Settings.AddRecentFile(path);

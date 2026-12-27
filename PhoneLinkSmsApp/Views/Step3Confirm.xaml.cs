@@ -18,6 +18,8 @@ public partial class Step3Confirm : UserControl, IStepView
     bool _testRunning;
     bool _testFailed;
     string? _testLogFolder;
+    bool _startValid = true;
+    bool _suppressStart;
 
     public Step3Confirm(MainWindow main)
     {
@@ -29,9 +31,10 @@ public partial class Step3Confirm : UserControl, IStepView
     public string NextLabel => "전체 발송 시작  ▶";
     public bool CanGoBack => !_testRunning;
     bool ConnectionBlocked => _connection is ConnectionState.Disconnected or ConnectionState.AppNotRunning;
-    public bool CanGoNext => _main.Session.TestPassed && _main.Session.Targets.Any() && !ConnectionBlocked && !_testRunning;
+    public bool CanGoNext => _main.Session.TestPassed && _main.Session.SendTargets.Any() && _startValid && !ConnectionBlocked && !_testRunning;
     public string Hint =>
         _testRunning ? "테스트 발송 중입니다. 마우스와 키보드를 만지지 마세요."
+        : !_startValid ? "시작 순번을 올바르게 입력하세요."
         : ConnectionBlocked ? "① 휴대폰 연결을 먼저 확인하세요."
         : !_main.Session.TestPassed ? "② 나에게 먼저 보내 보기를 마쳐야 시작할 수 있습니다."
         : "준비가 끝났습니다. 휴대폰에서 테스트 문자를 확인했다면 시작하세요.";
@@ -40,15 +43,15 @@ public partial class Step3Confirm : UserControl, IStepView
     {
         var session = _main.Session;
         var targets = session.Targets.Count();
-        var all = session.Recipients;
-        TargetText.Text = $"{targets}명";
-        int refused = all.Count(r => r.Issue == RecipientIssue.SmsRefused && !r.Include);
-        int invalid = all.Count(r => r.Issue is RecipientIssue.InvalidPhone or RecipientIssue.Duplicate);
-        int manual = all.Count(r => r.Issue == RecipientIssue.None && !r.Include);
-        ExcludedText.Text = $"명단 {all.Count}명 중 빠진 사람 {all.Count - targets}명 — 수신거부 {refused} · 번호 오류/중복 {invalid} · 직접 뺀 사람 {manual}";
+        if (session.StartIndex < 1 || session.StartIndex > Math.Max(1, targets)) session.StartIndex = 1;
+        _suppressStart = true;
+        StartBox.Text = session.StartIndex.ToString();
+        _suppressStart = false;
+        _startValid = true;
+        UpdateStart();
 
         // {이름}이 있으면 첫 번째 받는 사람 기준으로 보여 준다
-        var first = session.Targets.FirstOrDefault();
+        var first = session.SendTargets.FirstOrDefault();
         PreviewText.Text = MessageTemplate.Render(session.Message, first?.Name);
         PreviewText.Visibility = session.Message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         ShowNameNote(PreviewNote, session);
@@ -71,7 +74,7 @@ public partial class Step3Confirm : UserControl, IStepView
             note.Visibility = Visibility.Collapsed;
             return;
         }
-        var targets = session.Targets.ToList();
+        var targets = session.SendTargets.ToList();
         int noName = targets.Count(r => string.IsNullOrWhiteSpace(r.Name));
         var first = targets.FirstOrDefault();
         note.Text = (first == null ? "{이름}은 받는 사람마다 그 사람 이름으로 바뀝니다."
@@ -83,9 +86,10 @@ public partial class Step3Confirm : UserControl, IStepView
 
     public void OnNext()
     {
-        var count = _main.Session.Targets.Count();
+        var count = _main.Session.SendTargets.Count();
+        var start = _main.Session.StartIndex;
         var answer = MessageBox.Show(
-            $"{count}명에게 문자를 보냅니다.\n\n발송하는 동안에는 마우스와 키보드를 만지지 마세요.\n시작할까요?",
+            (start > 1 ? $"{start}번부터 " : "") + $"{count}명에게 문자를 보냅니다.\n\n발송하는 동안에는 마우스와 키보드를 만지지 마세요.\n시작할까요?",
             "전체 발송", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (answer != MessageBoxResult.Yes) return;
 
@@ -106,7 +110,7 @@ public partial class Step3Confirm : UserControl, IStepView
     void UpdateEstimate()
     {
         var interval = _main.Settings.IntervalSeconds;
-        var total = Estimate(_main.Session.Targets.Count(), _main.Session.ImagePath != null, interval);
+        var total = Estimate(_main.Session.SendTargets.Count(), _main.Session.ImagePath != null, interval);
         EstimateText.Text = $"⏱  예상 소요 시간 약 {FormatDuration(total)}   (그동안 PC를 쓸 수 없습니다)";
         IntervalHeader.Text = $"발송 간격 설정 (선택) — 지금: {(interval == 0 ? "쉬지 않고 연속 발송" : $"{interval}초씩 쉬기")}";
     }
@@ -156,6 +160,69 @@ public partial class Step3Confirm : UserControl, IStepView
                 break;
         }
         _main.RefreshNav();
+    }
+
+    void OnStartChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_suppressStart) return;
+        int total = _main.Session.Targets.Count();
+        _startValid = int.TryParse(StartBox.Text.Trim(), out var n) && n >= 1 && n <= Math.Max(1, total);
+        if (_startValid)
+        {
+            _main.Session.StartIndex = n;
+            StartBox.ClearValue(Control.BorderBrushProperty);
+        }
+        else
+        {
+            StartBox.BorderBrush = (Brush)FindResource("DangerBrush");
+        }
+        UpdateStart();
+        UpdateEstimate();
+        _main.RefreshNav();
+    }
+
+    void OnContinueLast(object sender, RoutedEventArgs e)
+    {
+        if (_main.Settings.GetLastSent(_main.Session.SourceFile) is int last) StartBox.Text = (last + 1).ToString();
+    }
+
+    void OnStartFromFirst(object sender, RoutedEventArgs e) => StartBox.Text = "1";
+
+    /// <summary>시작 순번 안내: 몇 명에게 가는지, 몇 번 누구부터인지, 지난번 어디까지 보냈는지</summary>
+    void UpdateStart()
+    {
+        var session = _main.Session;
+        var all = session.Recipients;
+        int total = session.Targets.Count();
+        int start = session.StartIndex;
+        var sendCount = _startValid ? session.SendTargets.Count() : 0;
+        TargetText.Text = $"{sendCount}명";
+
+        int refused = all.Count(r => r.Issue == RecipientIssue.SmsRefused && !r.Include);
+        int invalid = all.Count(r => r.Issue is RecipientIssue.InvalidPhone or RecipientIssue.Duplicate);
+        int manual = all.Count(r => r.Issue == RecipientIssue.None && !r.Include);
+        ExcludedText.Text = $"명단 {all.Count}명 중 빠진 사람 {all.Count - total}명 — 수신거부 {refused} · 번호 오류/중복 {invalid} · 직접 뺀 사람 {manual}"
+            + (_startValid && start > 1 ? $"\n발송 목록 {total}명 중 1~{start - 1}번은 건너뜁니다." : "");
+
+        if (!_startValid)
+        {
+            StartInfo.Text = $"1부터 {total}까지의 숫자를 넣어 주세요.";
+            StartInfo.Foreground = (Brush)FindResource("DangerBrush");
+        }
+        else
+        {
+            var first = session.SendTargets.FirstOrDefault();
+            StartInfo.Text = first == null ? "" : $"{start}번 {first.Name} ({first.NormalizedPhone})부터 보냅니다.";
+            StartInfo.Foreground = (Brush)FindResource("MutedBrush");
+        }
+
+        var last = _main.Settings.GetLastSent(session.SourceFile);
+        bool canContinue = last is int l && l < total;
+        LastSentText.Text = last is int ls ? $"이 파일은 지난번에 {ls}번까지 보냈습니다." + (canContinue ? "" : " (끝까지 보냄)") : "";
+        LastSentText.Visibility = last != null ? Visibility.Visible : Visibility.Collapsed;
+        ContinueButton.Visibility = canContinue ? Visibility.Visible : Visibility.Collapsed;
+        if (canContinue) ContinueButton.Content = $"{last + 1}번부터 이어서";
+        FromFirstButton.Visibility = start > 1 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void OnRefreshConnection(object sender, RoutedEventArgs e) => _ = RefreshConnectionAsync();
@@ -209,7 +276,7 @@ public partial class Step3Confirm : UserControl, IStepView
         {
             result = await new SendWorker().RunAsync(
                 new SendJob([testRecipient], session.Message, session.ImagePath, 0, logger, CaptureOnSuccess: true,
-                    NameOverride: session.Targets.FirstOrDefault()?.Name), progress);
+                    NameOverride: session.SendTargets.FirstOrDefault()?.Name), progress);
         }
         catch (Exception ex)
         {

@@ -27,6 +27,20 @@
                     </StackPanel>
                     <TextBlock x:Name="ExcludedText" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
                     <Border Background="{StaticResource SurfaceBrush}" CornerRadius="6" Padding="10,8" Margin="0,12,0,0">
+                        <StackPanel>
+                            <WrapPanel>
+                                <TextBlock Style="{StaticResource Label}" Text="순번"/>
+                                <TextBox x:Name="StartBox" Width="70" HorizontalContentAlignment="Center" TextChanged="OnStartChanged"
+                                         ToolTip="발송 화면의 '순번' 기준입니다. 예) 어제 275번까지 보냈으면 276을 넣으세요."/>
+                                <TextBlock Style="{StaticResource Label}" Text="번부터 보내기" Margin="6,0,14,0"/>
+                                <Button x:Name="ContinueButton" Style="{StaticResource LinkButton}" VerticalAlignment="Center" Click="OnContinueLast"/>
+                                <Button x:Name="FromFirstButton" Style="{StaticResource LinkButton}" VerticalAlignment="Center" Content="처음부터" Click="OnStartFromFirst"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="StartInfo" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                            <TextBlock x:Name="LastSentText" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{StaticResource SurfaceBrush}" CornerRadius="6" Padding="10,8" Margin="0,12,0,0">
                         <TextBlock x:Name="EstimateText"/>
                     </Border>
                 </StackPanel>
